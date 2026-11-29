@@ -1,4 +1,4 @@
-"""Prototype fixes: proposed DocForge changes, tried in the eval process only (DESIGN.md §8.1).
+"""Prototype fixes: proposed DocForge changes, tried in the eval process only (DESIGN.md §7.1).
 
 A prototype wraps DocForge functions in memory once the sandbox is set up (``run --prototype``).
 DocForge's code is unchanged, and a run without the option never imports one. A prototype's
