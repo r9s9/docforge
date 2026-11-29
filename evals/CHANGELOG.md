@@ -114,6 +114,9 @@ The Haiku run records `dirty: true`, but only for the Claude app's launch settin
   `ee07bae`: the plan uses the prototype's no-AI result and counts the cases it changes as
   uncached, which gives $0.0044 for this run. The cap, which is checked against live spend,
   protected the run all along.
+- **On Windows, `report` changed a file it hadn't changed.** It rewrote README.md with Unix line
+  endings. Git for Windows (`core.autocrlf`) counted that as a change, and it blocked the owner's
+  switch back to `evals`. `report` now leaves a file whose text is already right as it is.
 
 **The proposed change to DocForge**, as in the issue: after the similarity check, compare a fixed
 clause word by word in `_score_fixed`, `_build_pair` and `fix_document`. Name the changed words in

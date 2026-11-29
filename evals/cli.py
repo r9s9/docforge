@@ -643,13 +643,23 @@ def _report(args: argparse.Namespace) -> int:
             return 1
         print("evals/RESULTS.md and the README's results block are up to date.")
         return 0
+    written = []
     for path, text in targets:
+        # A file whose text is already right stays as it is. Rewriting it would change only its
+        # line endings, and Git for Windows (core.autocrlf) reports that as a change.
+        if path.exists() and path.read_text(encoding="utf-8") == text:
+            continue
         path.write_text(text, encoding="utf-8", newline="\n")
+        written.append(path.name)
     count = sum(len(pairs) for pairs in newest.values())
     extra = (f" and {len(prototypes)} prototype result{'s' if len(prototypes) > 1 else ''}"
              if prototypes else "")
-    print(f"Wrote {RESULTS_PAGE_PATH.name} and the README's results block from {count} result "
-          f"files{extra}.")
+    source = f"from {count} result files{extra}"
+    if written:
+        print(f"Wrote {' and '.join(written)} {source}.")
+    else:
+        print(f"{RESULTS_PAGE_PATH.name} and the README's results block were already up to "
+              f"date ({source}); nothing written.")
     return 0
 
 
