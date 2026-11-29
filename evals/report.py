@@ -479,7 +479,8 @@ def _prototype_section(
              "only (`python -m evals run --prototype`). DocForge's code is unchanged, so these "
              "numbers are not DocForge's and stay out of the tables above and the README. Each "
              "table compares a prototype's result with the newest result of the same mode "
-             "without it, on the same cases."]
+             "without it, on the same cases. The two are separate runs, so their latencies "
+             "also reflect the machines they ran on."]
     for before, after in prototypes:
         pairs = [before, after]
         results = [result for _path, result in pairs]
@@ -490,8 +491,8 @@ def _prototype_section(
         if issue:  # https://github.com/owner/repo/issues/3 -> owner/repo#3
             name = issue.removeprefix("https://github.com/").replace("/issues/", "#")
             issue_link = f" Proposed in [{name}]({issue})."
-        lines += ["", f"### {prototype['name']}: {SUITE_TITLES[meta['suite']]}, "
-                  f"{prototype['base_config']}", "", f"{prototype['summary']}{issue_link}", "",
+        lines += ["", f"### {prototype['name']}: {meta['suite']}, {prototype['base_config']}", "",
+                  f"{prototype['summary']}{issue_link}", "",
                   f"Runs: {_runs(pairs)}.", "", corpus_note(results), "",
                   table(results, markdown=True,
                         headers=[f"[{_mode(result)}](results/{path.name})"

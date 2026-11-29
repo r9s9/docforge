@@ -633,7 +633,8 @@ def _report(args: argparse.Namespace) -> int:
     for path, text in targets:
         path.write_text(text, encoding="utf-8", newline="\n")
     count = sum(len(pairs) for pairs in newest.values())
-    extra = f" and {len(prototypes)} prototype results" if prototypes else ""
+    extra = (f" and {len(prototypes)} prototype result{'s' if len(prototypes) > 1 else ''}"
+             if prototypes else "")
     print(f"Wrote {RESULTS_PAGE_PATH.name} and the README's results block from {count} result "
           f"files{extra}.")
     return 0
