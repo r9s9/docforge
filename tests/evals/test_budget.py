@@ -105,6 +105,50 @@ def test_the_plan_counts_the_repeat_calls_in_the_estimate(tmp_path, monkeypatch)
     assert cli._plan_budget({"name": "haiku"}, args, selected, Cache())["repeat_calls"] == 0
 
 
+def test_with_a_prototype_the_plan_counts_the_cases_it_changes_as_uncached(tmp_path,
+                                                                           monkeypatch):
+    import argparse
+
+    from evals import cli, paths
+
+    def case(case_id, messages, spend=None, status=None):
+        return {"id": case_id, "spend_usd": spend, "judge": {"status": status} if status else None,
+                "differences": [{"kind": "changed_fixed", "node_id": "n1", "message": m}
+                                for m in messages]}
+
+    paid = {"live": 0.01, "replayed": 0.0}
+    results = {
+        "2026-11-26_no-ai_comply.json": [case("a", ["old"]), case("b", ["old"]), case("c", [])],
+        # the prototype adds a difference to c and rewords b's; a is unchanged
+        "2026-11-29_no-ai+changed-terms_comply.json": [case("a", ["old"]), case("b", ["new"]),
+                                                      case("c", ["new"])],
+        "2026-11-26_haiku_comply.json": [case("a", ["old"], paid, "ran"),
+                                         case("b", ["old"], paid, "ran")],
+    }
+    for name, cases in results.items():
+        (tmp_path / name).write_text(json.dumps({"cases": cases}), encoding="utf-8")
+    monkeypatch.setattr(paths, "RESULTS_DIR", tmp_path)
+
+    class Cache:
+        def is_complete(self, case_id):
+            return case_id in ("a", "b")  # both judged in M2, so both in the cache
+
+    selected = [{"id": i, "pair": "nda_en"} for i in ("a", "b", "c")]
+    args = argparse.Namespace(no_cache=False, max_usd=None, repeat=1, sample=2,
+                              prototype="changed-terms")
+    plan = cli._plan_budget({"name": "haiku", "max_usd": 1.0}, args, selected, Cache())
+    assert plan["judged_expected"] == 3 and plan["cached"] == 1  # only a replays
+    assert plan["estimate_usd"] == pytest.approx(0.02)  # b and c, live
+    args.prototype = None
+    plan = cli._plan_budget({"name": "haiku", "max_usd": 1.0}, args, selected, Cache())
+    assert plan["judged_expected"] == 2 and plan["estimate_usd"] == 0.0  # as it was in M2
+
+    (tmp_path / "2026-11-29_no-ai+changed-terms_comply.json").unlink()
+    args.prototype = "changed-terms"
+    plan = cli._plan_budget({"name": "haiku", "max_usd": 1.0}, args, selected, Cache())
+    assert plan["estimate_usd"] is None  # no no-AI result with the prototype: unknown, pilot
+
+
 def test_a_local_model_shows_no_price_even_with_an_earlier_result():
     from evals import cli
 

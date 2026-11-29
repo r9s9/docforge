@@ -191,16 +191,29 @@ def _plan_budget(config: dict, args: argparse.Namespace, selected: list, cache, 
     """Cap, the cases that will call a model, how many are cached, and the estimated cost.
 
     For comply, the cases the judge will see come from the latest no-AI result; other suites
-    pass ``judged`` themselves.
+    pass ``judged`` themselves. With a prototype they come from the prototype's own no-AI
+    result, and a case whose differences it changes is not counted as cached: the judge is sent
+    something new. Without that result the estimate is unknown, and the run pilots instead.
     """
     from evals import budget
     from evals.paths import RESULTS_DIR
 
     ids = {_case_id(case) for case in selected}
+    changed: set[str] = set()
     if suite == "comply":
-        judged_all = budget.judged_case_ids(budget.latest_result(RESULTS_DIR, "no-ai", "comply"))
+        no_ai = budget.latest_result(RESULTS_DIR, "no-ai", "comply")
+        prototype = getattr(args, "prototype", None)
+        if prototype:
+            from evals.prototypes import result_config
+
+            with_prototype = budget.latest_result(RESULTS_DIR, result_config("no-ai", prototype),
+                                                  "comply")
+            changed = budget.changed_case_ids(no_ai, with_prototype)
+            no_ai = with_prototype
+        judged_all = budget.judged_case_ids(no_ai)
         judged = judged_all & ids if judged_all is not None else None
-    cached = set() if args.no_cache else {c for c in (judged or ids) if cache.is_complete(c)}
+    cached = set() if args.no_cache else {c for c in (judged or ids)
+                                          if c not in changed and cache.is_complete(c)}
     per_case = budget.cost_per_case(budget.latest_result(RESULTS_DIR, config["name"], suite),
                                     suite)
     # --repeat runs a sample again: at most `sample` cases, `repeat - 1` more times each.

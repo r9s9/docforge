@@ -48,6 +48,24 @@ def judged_case_ids(no_ai_result: dict[str, Any] | None) -> set[str] | None:
     return {case["id"] for case in no_ai_result["cases"] if case.get("differences")}
 
 
+def _differences(case: dict[str, Any]) -> list[tuple]:
+    return sorted((d.get("kind"), d.get("node_id"), d.get("message"))
+                  for d in case.get("differences") or [])
+
+
+def changed_case_ids(before: dict[str, Any] | None,
+                     after: dict[str, Any] | None) -> set[str]:
+    """Cases whose differences differ between two no-AI results of the same cases.
+
+    With a prototype, the judge is sent other differences for these cases, so a judge call
+    cached before the prototype doesn't cover them. Empty when either result is missing.
+    """
+    if before is None or after is None:
+        return set()
+    old = {case["id"]: _differences(case) for case in before["cases"]}
+    return {case["id"] for case in after["cases"] if old.get(case["id"]) != _differences(case)}
+
+
 def cost_per_judged_case(prior: dict[str, Any] | None) -> float | None:
     """Mean cost of a judged case (live + replayed, i.e. what it costs uncached) in a run."""
     if prior is None:
