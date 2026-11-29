@@ -103,6 +103,7 @@ ROWS: list[tuple[str, Callable[[dict[str, Any]], str]]] = [
     ("material still alarming", lambda r: _rate(material_alarms_kept(_ok(r)))),
     ("benign changes that alarm", lambda r: _rate(r["aggregates"]["benign_alarm_rate"])),
     ("clean controls that alarm", lambda r: _rate(r["aggregates"]["false_alarm_rate_clean"])),
+    ("fix success (material, no AI)", lambda r: _rate(r["aggregates"].get("fix_success"))),
     ("judge: material precision",
      lambda r: _rate(_ai(r)["judge"]["precision"]) if _ai(r) else "n/a"),
     ("judge: material recall", lambda r: _rate(_ai(r)["judge"]["recall"]) if _ai(r) else "n/a"),

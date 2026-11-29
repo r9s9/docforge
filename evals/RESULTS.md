@@ -17,6 +17,7 @@ Same corpus (d2f7d14ee960) in every result.
 | material still alarming | 1.00 (56/56) | 1.00 (56/56) | 0.86 (48/56) |
 | benign changes that alarm | 0.30 (24/80) | 0.12 (10/80) | 0.12 (10/80) |
 | clean controls that alarm | 0.00 (0/56) | 0.00 (0/56) | 0.00 (0/56) |
+| fix success (material, no AI) | 0.44 (16/36) | n/a | n/a |
 | judge: material precision | n/a | 0.67 (65/97) | 0.65 (60/92) |
 | judge: material recall | n/a | 0.96 (65/68) | 0.88 (60/68) |
 | judge: accuracy | n/a | 0.69 (79/114) | 0.65 (74/114) |
@@ -133,6 +134,7 @@ Same corpus (d2f7d14ee960) in every result.
 | material still alarming | 1.00 (56/56) | 1.00 (76/76) |
 | benign changes that alarm | 0.30 (24/80) | 0.30 (24/80) |
 | clean controls that alarm | 0.00 (0/56) | 0.00 (0/56) |
+| fix success (material, no AI) | 0.44 (16/36) | 1.00 (36/36) |
 | judge: material precision | n/a | n/a |
 | judge: material recall | n/a | n/a |
 | judge: accuracy | n/a | n/a |
