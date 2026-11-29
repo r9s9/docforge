@@ -51,6 +51,11 @@ def build_parser() -> argparse.ArgumentParser:
                      help="generate: don't grade free-text fields")
     run.add_argument("--grader", type=Path, default=None,
                      help="generate: the grader config (default evals/configs/grader.yaml)")
+    from evals.prototypes import PROTOTYPES
+
+    run.add_argument("--prototype", choices=sorted(PROTOTYPES), default=None,
+                     help="try a proposed DocForge change, in memory in this run only "
+                          "(changed-terms: comply); the result is named and kept apart")
 
     labels = sub.add_parser("labels", help="the owner's labels for the free-text grader")
     labels_sub = labels.add_subparsers(dest="labels_command", required=True)
@@ -364,6 +369,14 @@ def _run(args: argparse.Namespace) -> int:
     from evals.harness import ConfigError, ai_enabled, apply_config, load_config, prepare
     from evals.paths import BUILD_DIR, CACHE_DIR, RESULTS_DIR
 
+    if args.prototype:
+        from evals.prototypes import PrototypeError, check
+
+        try:
+            check(args.prototype, args.suite)
+        except PrototypeError as exc:
+            print(f"Can't start: {exc}", file=sys.stderr)
+            return 2
     if args.suite == "all":
         return _run_all(args)
     config = load_config(args.config)
@@ -407,6 +420,11 @@ def _run(args: argparse.Namespace) -> int:
         except ConfigError as exc:
             print(f"Can't start: {exc}", file=sys.stderr)
             return 2
+        prototype = None
+        if args.prototype:
+            from evals.prototypes import apply as apply_prototype
+
+            prototype = apply_prototype(args.prototype, base_config=config["name"])
         plan = None
         if paid:
             from evals import budget
@@ -428,6 +446,9 @@ def _run(args: argparse.Namespace) -> int:
         if args.dry_run:
             print(_dry_run_text(config, description, selected, plan, suite=args.suite,
                                 grading=grading))
+            if prototype:
+                print(f"\nPrototype {prototype['name']} (not in DocForge): "
+                      f"{prototype['summary']}")
             return 0
         if plan and plan["estimate_usd"] is not None and plan["estimate_usd"] > plan["cap_usd"]:
             print(f"Estimated {_money(plan['estimate_usd'])} is above the "
@@ -502,6 +523,11 @@ def _run(args: argparse.Namespace) -> int:
             templates=outcome["templates"], seconds=time.perf_counter() - started, git=git,
         )
         meta = result["meta"]
+        if prototype:
+            from evals.prototypes import result_config
+
+            meta["config"] = result_config(config["name"], prototype["name"])
+            meta["prototype"] = prototype
         meta["corpus"] = corpus
         meta["stopped"] = outcome["stopped"]
         if args.suite == "analyze":
