@@ -114,6 +114,16 @@ def test_other_cases_an_ai_result_or_a_missing_suite_fail():
     assert gate.check(thresholds, missing)["problems"] == ["generate: no result given"]
 
 
+def test_a_prototype_result_is_refused_even_when_it_finds_more():
+    thresholds = gate.thresholds_from(_baseline(), NAMES)
+    prototype = _comply(set(CASES))
+    prototype["meta"]["prototype"] = {"name": "changed-terms", "base_config": "no-ai"}
+    report = gate.check(thresholds, {**_baseline(), "comply": prototype})
+    assert not report["passed"]
+    assert report["problems"] == [
+        "comply: the gate takes DocForge's own results, not the changed-terms prototype's"]
+
+
 def test_the_thresholds_file_reads_back_as_written():
     content = gate.thresholds_from(_baseline(), NAMES)
     text = gate.to_yaml(content)

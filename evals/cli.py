@@ -603,16 +603,24 @@ def _report(args: argparse.Namespace) -> int:
     from evals.compare import load
     from evals.graders.labels import AGREEMENT_PATH
     from evals.paths import README_PATH, RESULTS_DIR, RESULTS_PAGE_PATH
-    from evals.report import newest_results, readme_block, results_page, with_block
+    from evals.report import (
+        newest_results,
+        prototype_results,
+        readme_block,
+        results_page,
+        with_block,
+    )
 
     newest = newest_results(RESULTS_DIR)
+    prototypes = prototype_results(RESULTS_DIR)
     agreement = load(AGREEMENT_PATH) if AGREEMENT_PATH.exists() else None
     try:
         readme = with_block(README_PATH.read_text(encoding="utf-8"), readme_block(newest))
     except ValueError as exc:
         print(f"{README_PATH}: {exc}", file=sys.stderr)
         return 2
-    targets = [(RESULTS_PAGE_PATH, results_page(newest, agreement)), (README_PATH, readme)]
+    targets = [(RESULTS_PAGE_PATH, results_page(newest, agreement, prototypes)),
+               (README_PATH, readme)]
     if args.check:
         stale = [path.name for path, text in targets
                  if not path.exists() or path.read_text(encoding="utf-8") != text]
@@ -625,8 +633,9 @@ def _report(args: argparse.Namespace) -> int:
     for path, text in targets:
         path.write_text(text, encoding="utf-8", newline="\n")
     count = sum(len(pairs) for pairs in newest.values())
+    extra = f" and {len(prototypes)} prototype results" if prototypes else ""
     print(f"Wrote {RESULTS_PAGE_PATH.name} and the README's results block from {count} result "
-          "files.")
+          f"files{extra}.")
     return 0
 
 
