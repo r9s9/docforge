@@ -122,6 +122,30 @@ def test_prototype_results_stay_out_of_the_main_tables_and_face_their_own_mode(t
     assert "## Prototype fixes" not in results_page(newest, None)
 
 
+def test_report_leaves_a_file_whose_text_is_already_right_as_it_is(tmp_path, monkeypatch):
+    import argparse
+
+    from evals import cli, paths
+
+    results = tmp_path / "results"
+    results.mkdir()
+    _write(results, "2026-11-26_no-ai_comply.json", _result("no-ai", "comply", "2026-11-26"))
+    readme, page = tmp_path / "README.md", tmp_path / "RESULTS.md"
+    readme.write_bytes(f"# T\n\n{README_START}\nSTALE\n{README_END}\n".encode())
+    monkeypatch.setattr(paths, "RESULTS_DIR", results)
+    monkeypatch.setattr(paths, "README_PATH", readme)
+    monkeypatch.setattr(paths, "RESULTS_PAGE_PATH", page)
+
+    assert cli._report(argparse.Namespace(check=False)) == 0  # both written
+    assert b"STALE" not in readme.read_bytes() and page.exists()
+    # The same text with Windows line endings, as Git for Windows checks files out: left alone
+    for path in (readme, page):
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    before = readme.read_bytes(), page.read_bytes()
+    assert cli._report(argparse.Namespace(check=False)) == 0
+    assert (readme.read_bytes(), page.read_bytes()) == before
+
+
 def test_the_committed_page_and_readme_block_are_up_to_date():
     env = {k: v for k, v in os.environ.items() if not k.startswith("DOCFORGE_")}
     env.update(PYTHONPATH=str(REPO_ROOT), PYTHONDONTWRITEBYTECODE="1")
