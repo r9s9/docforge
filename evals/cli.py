@@ -51,6 +51,11 @@ def build_parser() -> argparse.ArgumentParser:
                      help="generate: don't grade free-text fields")
     run.add_argument("--grader", type=Path, default=None,
                      help="generate: the grader config (default evals/configs/grader.yaml)")
+    from evals.prototypes import PROTOTYPES
+
+    run.add_argument("--prototype", choices=sorted(PROTOTYPES), default=None,
+                     help="try a proposed DocForge change, in memory in this run only "
+                          "(changed-terms: comply); the result is named and kept apart")
 
     labels = sub.add_parser("labels", help="the owner's labels for the free-text grader")
     labels_sub = labels.add_subparsers(dest="labels_command", required=True)
@@ -186,16 +191,29 @@ def _plan_budget(config: dict, args: argparse.Namespace, selected: list, cache, 
     """Cap, the cases that will call a model, how many are cached, and the estimated cost.
 
     For comply, the cases the judge will see come from the latest no-AI result; other suites
-    pass ``judged`` themselves.
+    pass ``judged`` themselves. With a prototype they come from the prototype's own no-AI
+    result, and a case whose differences it changes is not counted as cached: the judge is sent
+    something new. Without that result the estimate is unknown, and the run pilots instead.
     """
     from evals import budget
     from evals.paths import RESULTS_DIR
 
     ids = {_case_id(case) for case in selected}
+    changed: set[str] = set()
     if suite == "comply":
-        judged_all = budget.judged_case_ids(budget.latest_result(RESULTS_DIR, "no-ai", "comply"))
+        no_ai = budget.latest_result(RESULTS_DIR, "no-ai", "comply")
+        prototype = getattr(args, "prototype", None)
+        if prototype:
+            from evals.prototypes import result_config
+
+            with_prototype = budget.latest_result(RESULTS_DIR, result_config("no-ai", prototype),
+                                                  "comply")
+            changed = budget.changed_case_ids(no_ai, with_prototype)
+            no_ai = with_prototype
+        judged_all = budget.judged_case_ids(no_ai)
         judged = judged_all & ids if judged_all is not None else None
-    cached = set() if args.no_cache else {c for c in (judged or ids) if cache.is_complete(c)}
+    cached = set() if args.no_cache else {c for c in (judged or ids)
+                                          if c not in changed and cache.is_complete(c)}
     per_case = budget.cost_per_case(budget.latest_result(RESULTS_DIR, config["name"], suite),
                                     suite)
     # --repeat runs a sample again: at most `sample` cases, `repeat - 1` more times each.
@@ -364,6 +382,14 @@ def _run(args: argparse.Namespace) -> int:
     from evals.harness import ConfigError, ai_enabled, apply_config, load_config, prepare
     from evals.paths import BUILD_DIR, CACHE_DIR, RESULTS_DIR
 
+    if args.prototype:
+        from evals.prototypes import PrototypeError, check
+
+        try:
+            check(args.prototype, args.suite)
+        except PrototypeError as exc:
+            print(f"Can't start: {exc}", file=sys.stderr)
+            return 2
     if args.suite == "all":
         return _run_all(args)
     config = load_config(args.config)
@@ -407,6 +433,11 @@ def _run(args: argparse.Namespace) -> int:
         except ConfigError as exc:
             print(f"Can't start: {exc}", file=sys.stderr)
             return 2
+        prototype = None
+        if args.prototype:
+            from evals.prototypes import apply as apply_prototype
+
+            prototype = apply_prototype(args.prototype, base_config=config["name"])
         plan = None
         if paid:
             from evals import budget
@@ -428,6 +459,9 @@ def _run(args: argparse.Namespace) -> int:
         if args.dry_run:
             print(_dry_run_text(config, description, selected, plan, suite=args.suite,
                                 grading=grading))
+            if prototype:
+                print(f"\nPrototype {prototype['name']} (not in DocForge): "
+                      f"{prototype['summary']}")
             return 0
         if plan and plan["estimate_usd"] is not None and plan["estimate_usd"] > plan["cap_usd"]:
             print(f"Estimated {_money(plan['estimate_usd'])} is above the "
@@ -502,6 +536,11 @@ def _run(args: argparse.Namespace) -> int:
             templates=outcome["templates"], seconds=time.perf_counter() - started, git=git,
         )
         meta = result["meta"]
+        if prototype:
+            from evals.prototypes import result_config
+
+            meta["config"] = result_config(config["name"], prototype["name"])
+            meta["prototype"] = prototype
         meta["corpus"] = corpus
         meta["stopped"] = outcome["stopped"]
         if args.suite == "analyze":
@@ -577,16 +616,24 @@ def _report(args: argparse.Namespace) -> int:
     from evals.compare import load
     from evals.graders.labels import AGREEMENT_PATH
     from evals.paths import README_PATH, RESULTS_DIR, RESULTS_PAGE_PATH
-    from evals.report import newest_results, readme_block, results_page, with_block
+    from evals.report import (
+        newest_results,
+        prototype_results,
+        readme_block,
+        results_page,
+        with_block,
+    )
 
     newest = newest_results(RESULTS_DIR)
+    prototypes = prototype_results(RESULTS_DIR)
     agreement = load(AGREEMENT_PATH) if AGREEMENT_PATH.exists() else None
     try:
         readme = with_block(README_PATH.read_text(encoding="utf-8"), readme_block(newest))
     except ValueError as exc:
         print(f"{README_PATH}: {exc}", file=sys.stderr)
         return 2
-    targets = [(RESULTS_PAGE_PATH, results_page(newest, agreement)), (README_PATH, readme)]
+    targets = [(RESULTS_PAGE_PATH, results_page(newest, agreement, prototypes)),
+               (README_PATH, readme)]
     if args.check:
         stale = [path.name for path, text in targets
                  if not path.exists() or path.read_text(encoding="utf-8") != text]
@@ -599,8 +646,10 @@ def _report(args: argparse.Namespace) -> int:
     for path, text in targets:
         path.write_text(text, encoding="utf-8", newline="\n")
     count = sum(len(pairs) for pairs in newest.values())
+    extra = (f" and {len(prototypes)} prototype result{'s' if len(prototypes) > 1 else ''}"
+             if prototypes else "")
     print(f"Wrote {RESULTS_PAGE_PATH.name} and the README's results block from {count} result "
-          "files.")
+          f"files{extra}.")
     return 0
 
 

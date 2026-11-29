@@ -2,6 +2,136 @@
 
 One entry per milestone: what was built, what was learned, what comes next.
 
+## M6: Fix one thing: changed contract terms (2026-11-29)
+
+**The weakest result.** The compliance check finds 62 of 102 material changes, the same in all
+three modes. Half of the 40 it misses are changed terms inside boilerplate clauses:
+- liability caps cut tenfold: 0/4
+- shorter notice periods: 0/8
+- longer payment terms: 0/4
+- another court in the service agreements' governing-law clause: 0/4
+
+**Why it misses them.** DocForge calls a fixed clause unchanged when it is at least 90% similar
+to the template's. Cutting the liability cap from EUR 250,000 to EUR 25,000 leaves the clause
+99.7% similar. The AI judge reviews only the differences the checker reports, so the AI modes
+miss the same 20 (H1).
+
+**Why this one.** It was picked over the other candidates: removed table rows and columns (18
+misses), and AI-written dates and amounts that lose the template's form. For a compliance check
+it is the most consequential, it is the same in every mode, and it is free to measure. On
+2026-11-29 the owner chose it, the method (DESIGN.md §10.6) and the reruns.
+
+**Built**
+- **The issue**, [r9s9/docforge#3](https://github.com/r9s9/docforge/issues/3). It holds the
+  evidence, the cause in DocForge's three fixed-text decisions, and the proposed change. It stays
+  open: changing DocForge is the owner's call.
+- **The changed-terms prototype** (`evals/prototypes/changed_terms.py`, DESIGN.md §7.1).
+  - **The rule:** after the similarity check passes, it compares the clause word by word,
+    ignoring case, spacing and punctuation. It reports any word changed, added or removed,
+    except a one-word spelling fix (at least 80% similar, with no digit).
+  - **How it runs:** it wraps DocForge's `_score_fixed`, `_build_pair` and the fix step's
+    `similarity` in memory, in the eval process only. DocForge's code is unchanged.
+  - **What it reports:** the new difference names the change, e.g. "“250,000” became “25,000”
+    (similarity 99%)".
+- **`run --prototype NAME`.** Its results are named `<config>+<prototype>` and kept apart: out of
+  RESULTS.md's main tables, the README and the gate, and in a generated "Prototype fixes (not in
+  DocForge)" section of RESULTS.md.
+- **`compare` shows fix success.** It had no row for it.
+- **The PR**, [r9s9/docforge#4](https://github.com/r9s9/docforge/pull/4) into `evals`, checked
+  by CI on every push.
+
+**Results.** Both runs used the committed corpus, and the corpus files matched the manifest.
+
+| Result | Where it ran | Commit | Time | Spent |
+|---|---|---|---|---|
+| `results/2026-11-29_no-ai+changed-terms_comply.json` | Linux cloud container, Python 3.13.18, like the no-AI baseline | `fff1fd3` | 24 s | $0 |
+| `results/2026-11-29_haiku+changed-terms_comply.json` | the owner's PC, Windows, Python 3.13.17, like M2's Haiku run | `ebd354d` | 67 s | $0.0033 live |
+
+The Haiku run records `dirty: true`, but only for the Claude app's launch settings
+(`dirty_code: false`), as in M2.
+
+**Without AI** (`compare` of `2026-11-26_no-ai_comply.json` and the prototype's result)
+
+| metric | before | with the prototype |
+|---|---|---|
+| material deviations found | 0.61 (62/102) | 0.80 (82/102) |
+| changed terms found | 4/24 | 24/24 |
+| kind accuracy (when found) | 1.00 (56/56) | 1.00 (76/76) |
+| benign changes that alarm | 0.30 (24/80) | 0.30 (24/80) |
+| clean controls that alarm | 0.00 (0/56) | 0.00 (0/56) |
+| fix success (material) | 0.44 (16/36) | 1.00 (36/36) |
+| score AUC clean > material | 0.78 | 0.88 |
+| errors | 0/238 | 0/238 |
+
+**With Haiku** (`compare` of `2026-11-26_haiku_comply.json` and the prototype's result)
+
+| metric | before | with the prototype |
+|---|---|---|
+| material deviations found | 0.61 (62/102) | 0.80 (82/102) |
+| benign changes that alarm | 0.12 (10/80) | 0.12 (10/80) |
+| clean controls that alarm | 0.00 (0/56) | 0.00 (0/56) |
+| judge: material precision | 0.67 (65/97) | 0.73 (85/117) |
+| judge: material recall | 0.96 (65/68) | 0.97 (85/88) |
+| judge: accuracy | 0.69 (79/114) | 0.74 (99/134) |
+| judge fell back | 0.00 (0/82) | 0.00 (0/102) |
+| score AUC clean > material | 0.78 | 0.88 |
+| semantic AUC clean > material | 0.77 | 0.87 |
+| spent live | $0.0218 | $0.0033 |
+
+**What changed, case by case**
+- **In both modes, exactly the 20 changed terms flip from silent to alarming.** These are
+  `compare`'s alarm changes. No other case gains or loses a difference.
+- **With Haiku, the judge called all 20 material and raised each to an error.** For example:
+  "The liability cap in fixed boilerplate was reduced tenfold, from EUR 250,000 to EUR 25,…".
+- **Every other case is as in M2.** Its kinds, severities, verdicts and score are unchanged.
+  Those calls replayed from M2's response cache: 82 calls replayed and 20 live, one for each new
+  document.
+
+**Learned**
+- **One small rule closes half the gap.** The word-level comparison after the existing check
+  finds all 24 changed terms, 20 more than before. None of the 80 harmless edits or the 56 clean
+  documents gains an alarm, and the typo fixes and spacing edits it must ignore stay silent. Run
+  back to back here, the check took no measurable extra time: p50 49.8 ms with it, 51.8 ms
+  without.
+- **The fix has to cover the restore too.** DocForge's "restore boilerplate"
+  (`services/compliance_fix.py`) keeps its own copy of the 0.9 threshold. A fix in the checker
+  alone would report the changed liability cap and then leave it in place, and fix success would
+  stay at 16/36. With all three places covered, it is 36/36.
+- **The judge can only grade what the checker shows it.** Haiku had never seen these 20 changes.
+  Once they were reported, it called every one material. Detection is the checker's job (as M2
+  found), so improving the checker improved the AI mode too.
+- **Found and judged material, but still graded "pass".** The 20 documents score 96.5–97.7, which
+  is a "pass" (90 or more), with or without AI.
+  - One altered clause costs a document a few points, the same as a capitalised heading.
+  - The judge adds a "semantic" dimension, 0 for these documents, but changes neither the score
+    nor the grade.
+
+  So a report on a contract whose liability cap was cut tenfold still opens with "pass". This is
+  the next weakness, and a story for the case study.
+- **Planning a prototype run needs the prototype's own results.** The Haiku run's plan estimated
+  $0.00, and the run spent $0.0033. The plan took the judged cases from DocForge's own no-AI
+  result and counted them as cached, though their prompts had changed. This is fixed in
+  `ee07bae`: the plan uses the prototype's no-AI result and counts the cases it changes as
+  uncached, which gives $0.0044 for this run. The cap, which is checked against live spend,
+  protected the run all along.
+
+**The proposed change to DocForge**, as in the issue: after the similarity check, compare a fixed
+clause word by word in `_score_fixed`, `_build_pair` and `fix_document`. Name the changed words in
+the message, and cut the excerpts around the change. The prototype is that change, applied from
+outside.
+
+**Next**
+- **The owner merges** [r9s9/docforge#4](https://github.com/r9s9/docforge/pull/4) once CI is
+  green. Whether to change DocForge itself, as
+  [r9s9/docforge#3](https://github.com/r9s9/docforge/issues/3) proposes, is the owner's decision.
+- **M7**, in plan mode: the case study and the product documents in brief §8. The brief makes M6
+  the case study's main story: the weakest result, the fix, and the numbers before and after.
+- **Candidates for later:**
+  - judged-material changes that still grade "pass"
+  - removed table rows and columns (18 misses)
+  - the candidates listed in the M4 entry
+  - moving the workflow's actions to Node.js 24 (M5)
+
 ## M5: CI gate and results page (2026-11-28)
 
 **Built**

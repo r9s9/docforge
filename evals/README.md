@@ -3,7 +3,7 @@
 This suite measures how well DocForge's pipelines work, from the outside. It calls the app's real
 service functions in an isolated sandbox and never changes the app's code.
 
-**Status:** M5 done (2026-11-28). Three suites, in three modes each (AI off, Claude Haiku 5.5,
+**Status:** M6 done (2026-11-29). Three suites, in three modes each (AI off, Claude Haiku 5.5,
 and a local model in LM Studio). The part without AI runs as a CI gate on every pull request into
 `evals` ([below](#the-ci-gate)), and [RESULTS.md](RESULTS.md) shows the newest result of each
 mode:
@@ -18,6 +18,11 @@ mode:
   "label | value" information blocks, and the template's layout
   ([guide below](#run-the-analyze-suite-on-your-pc-m4)). The comparison by number of examples is
   in the changelog's M4 entry.
+
+The weakest result is that comply misses changed terms inside boilerplate clauses. It has a
+**prototype fix**: a proposed change to DocForge, tried in memory in the eval process only, with
+its before and after numbers in RESULTS.md and the changelog's M6 entry
+([below](#prototype-fixes)).
 
 - Design: [DESIGN.md](DESIGN.md)
 - What each milestone built and learned: [CHANGELOG.md](CHANGELOG.md)
@@ -99,6 +104,8 @@ python -m evals gate
 - **`rescore FILE ...`** recomputes a generate result's outcomes from the values it recorded,
   after a comparison rule is fixed. Nothing is generated or graded again, and the result notes
   when it was rescored.
+- **`run --prototype NAME`** tries a proposed change to DocForge, in memory in that run only
+  ([below](#prototype-fixes)).
 
 The tests run from the repo root:
 
@@ -166,6 +173,43 @@ But GitHub offers a by-hand run only for a workflow on the repository's default 
 Its API may still start the job on `evals` (as `gh workflow run evals.yml --ref evals` does), but
 that hasn't been tried. The AI runs happen on your PC instead
 ([guide below](#run-the-ai-modes-on-your-pc-windows-powershell)).
+
+## Prototype fixes
+
+A prototype is a proposed change to DocForge, tried without changing DocForge's code.
+`run --prototype NAME` wraps DocForge's functions in memory, in that run only.
+- **Its result file** is named `<date>_<config>+<NAME>_<suite>.json`.
+- **RESULTS.md** shows it under "Prototype fixes (not in DocForge)", against the same mode
+  without it.
+- **The gate** refuses it.
+- **A run without the option** is DocForge as it is.
+
+**changed-terms** (M6, comply only). The issue is
+[r9s9/docforge#3](https://github.com/r9s9/docforge/issues/3).
+- **The problem:** DocForge calls a boilerplate clause unchanged when it is at least 90% similar to
+  the template's. So a changed term in a long clause goes unreported: cutting the liability cap
+  from EUR 250,000 to EUR 25,000 leaves the clause 99.7% similar.
+- **What the prototype adds:** once a clause has passed that check, it compares the clause word by
+  word. It reports any changed, added or removed word, except a one-word spelling fix.
+
+To rerun it without AI, from the repo root:
+
+```bash
+python -m evals run --suite comply --config evals/configs/no-ai.yaml --prototype changed-terms
+```
+
+```bash
+python -m evals compare evals/results/2026-11-26_no-ai_comply.json "evals/results/2026-11-29_no-ai+changed-terms_comply.json"
+```
+
+With Haiku, run it on your PC once the key is set ([the Haiku run](#8-the-haiku-run) shows how):
+
+```bash
+python -m evals run --suite comply --config evals/configs/haiku.yaml --prototype changed-terms
+```
+
+Judge calls that are identical to an earlier Haiku run replay from the response cache. Only the
+documents the prototype changes call the model: in M6, 20 calls and $0.0033.
 
 ## Run the AI modes on your PC (Windows, PowerShell)
 

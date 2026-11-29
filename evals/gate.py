@@ -179,6 +179,10 @@ def check(thresholds: dict[str, Any], results: dict[str, dict[str, Any]]) -> dic
         if (meta.get("ai") or {}).get("enabled"):
             problems.append(f"{suite}: the gate takes no-AI results, not {meta['config']}")
             continue
+        if meta.get("prototype"):
+            problems.append(f"{suite}: the gate takes DocForge's own results, not the "
+                            f"{meta['prototype']['name']} prototype's")
+            continue
         for key in ("corpus_hash", "notes_hash", "analyze_hash"):
             if want.get(key) and meta.get(key) != want[key]:
                 problems.append(f"{suite}: {key} {str(meta.get(key))[:12]} differs from the "

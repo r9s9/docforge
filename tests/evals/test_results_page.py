@@ -14,6 +14,7 @@ from evals.report import (
     README_END,
     README_START,
     newest_results,
+    prototype_results,
     readme_block,
     results_page,
     with_block,
@@ -77,6 +78,48 @@ def test_the_readme_block_replaces_only_what_sits_between_its_markers(tmp_path):
     assert "STALE-TABLE" not in updated and with_block(updated, block) == updated
     with pytest.raises(ValueError, match="no results block"):
         with_block("# A README without the markers\n", block)
+
+
+def _prototype(result: dict, name: str = "changed-terms") -> dict:
+    meta = result["meta"]
+    meta["prototype"] = {"name": name, "base_config": meta["config"], "suites": [meta["suite"]],
+                         "summary": "A test prototype.",
+                         "issue": "https://github.com/r9s9/docforge/issues/3"}
+    meta["config"] = f"{meta['config']}+{name}"
+    return result
+
+
+def test_prototype_results_stay_out_of_the_main_tables_and_face_their_own_mode(tmp_path):
+    case = {"id": "nda_en/held_01/change_term", "error": None, "score": 100.0, "grade": "pass",
+            "check_ms": 10.0, "extras": [], "differences": [],
+            "label": {"mutator": "change_term", "targets": ["clause.term"], "material": True,
+                      "expected_kind": "changed_fixed", "fixable": False}}
+    found = [{"logical_id": "clause.term", "kind": "changed_fixed", "severity": "warning"}]
+    before = _result("no-ai", "comply", "2026-11-26")
+    before["cases"] = [case]
+    after = _prototype(_result("no-ai", "comply", "2026-11-29"))
+    after["cases"] = [{**case, "score": 96.5, "differences": found}]
+    _write(tmp_path, "2026-11-26_no-ai_comply.json", before)
+    _write(tmp_path, "2026-11-29_no-ai+changed-terms_comply.json", after)
+    _write(tmp_path, "2026-11-29_haiku+changed-terms_comply.json",  # no Haiku result to face
+           _prototype(_result("haiku", "comply", "2026-11-29", model="claude-haiku-5-5")))
+
+    newest = newest_results(tmp_path)
+    assert [path.name for path, _r in newest["comply"]] == ["2026-11-26_no-ai_comply.json"]
+    assert "changed-terms" not in readme_block(newest)
+    pairs = prototype_results(tmp_path)
+    assert [(old[0].name, new[0].name) for old, new in pairs] == [
+        ("2026-11-26_no-ai_comply.json", "2026-11-29_no-ai+changed-terms_comply.json")]
+
+    page = results_page(newest, None, pairs)
+    main, section = page.split("## Prototype fixes (not in DocForge)")
+    assert "changed-terms" not in main
+    assert ("[no-ai+changed-terms (prototype)](results/2026-11-29_no-ai+changed-terms_comply."
+            "json)") in section
+    assert "A test prototype. Proposed in [r9s9/docforge#3](https://github.com/" in section
+    assert "- material: alarm added (1): `nda_en/held_01/change_term`" in section
+    assert results_page(newest, None, prototype_results(tmp_path)) == page
+    assert "## Prototype fixes" not in results_page(newest, None)
 
 
 def test_the_committed_page_and_readme_block_are_up_to_date():

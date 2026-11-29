@@ -103,6 +103,7 @@ ROWS: list[tuple[str, Callable[[dict[str, Any]], str]]] = [
     ("material still alarming", lambda r: _rate(material_alarms_kept(_ok(r)))),
     ("benign changes that alarm", lambda r: _rate(r["aggregates"]["benign_alarm_rate"])),
     ("clean controls that alarm", lambda r: _rate(r["aggregates"]["false_alarm_rate_clean"])),
+    ("fix success (material, no AI)", lambda r: _rate(r["aggregates"].get("fix_success"))),
     ("judge: material precision",
      lambda r: _rate(_ai(r)["judge"]["precision"]) if _ai(r) else "n/a"),
     ("judge: material recall", lambda r: _rate(_ai(r)["judge"]["recall"]) if _ai(r) else "n/a"),
@@ -262,10 +263,13 @@ def rows_for(results: list[dict[str, Any]],
     return _analyze_rows() if suites == {"analyze"} else ROWS
 
 
-def _column_name(result: dict[str, Any]) -> str:
+def column_name(result: dict[str, Any]) -> str:
+    """A result's column heading: its config, with the model and whether it is a prototype."""
     meta = result["meta"]
-    model = (meta.get("ai") or {}).get("model")
-    return f"{meta['config']} ({model})" if model else meta["config"]
+    details = [m for m in [(meta.get("ai") or {}).get("model")] if m]
+    if meta.get("prototype"):
+        details.append("prototype")
+    return f"{meta['config']} ({', '.join(details)})" if details else meta["config"]
 
 
 def corpus_note(results: list[dict[str, Any]]) -> str:
@@ -296,7 +300,7 @@ def table(results: list[dict[str, Any]], *, markdown: bool = False,
 
     ``headers`` replaces the column names (``report`` makes them links to the result files).
     """
-    names = headers or [_column_name(r) for r in results]
+    names = headers or [column_name(r) for r in results]
     rows = [(label, [render(r) for r in results])
             for label, render in rows_for(results, agreement)]
     if markdown:
@@ -385,7 +389,7 @@ def report(results: list[dict[str, Any]], *, markdown: bool = False, show: int =
     }.get(suite, (flips, "Alarm changes"))
     for other in results[1:]:
         changes = changed(base, other)
-        lines += ["", f"{what}, {_column_name(base)} → {_column_name(other)}:"]
+        lines += ["", f"{what}, {column_name(base)} → {column_name(other)}:"]
         if not changes:
             lines.append("  none")
         for kind, ids in changes.items():

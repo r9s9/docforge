@@ -1,6 +1,6 @@
 # DocForge evaluation suite: design
 
-> **Status:** approved by the owner on 2026-11-26 (M0 accepted). M1 to M5 are done. Results
+> **Status:** approved by the owner on 2026-11-26 (M0 accepted). M1 to M6 are done. Results
 > are in [CHANGELOG.md](CHANGELOG.md), and §9 marks which predictions the runs
 > confirmed. The AI runs, and every generate run (it needs the grader's key), happen on the
 > owner's PC (§6.6).
@@ -278,6 +278,7 @@ Extra flags for `run`:
 - `--repeat K --sample N`: stability runs (§5.4)
 - `--dry-run`: print the case list and the cost estimate, then stop without calling anything
 - `--keep-sandbox`: keep the temp directory for debugging
+- `--prototype NAME`: try a proposed change to DocForge, in memory in this run only (M6, §7.1)
 
 ## 3. Ground truth and DocForge's IDs
 
@@ -925,6 +926,50 @@ is still clean.
   and replayed spend, the cache hit rate, `stopped`, and per case the judge's verdicts, its calls
   and their outcomes, and the tokens used.
 
+### 7.1 Prototype fixes (M6)
+
+The brief's M6 fixes the weakest result in a separate PR. DocForge's code never changes here
+(§0), so the fix is a **prototype**: the proposed change to DocForge, applied in memory in the eval
+process only, and measured like any mode (decided in §10.6).
+
+- **Where.** `evals/prototypes/` holds one module per prototype, listed in `PROTOTYPES` with the
+  suites it changes. Its `apply()` wraps DocForge functions once the sandbox is set up. Each
+  wrapper lets DocForge's own code run first and only adds to its verdict. Applying it twice
+  changes nothing.
+- **Running one.** `python -m evals run --suite comply --config <config> --prototype <name>`
+  works with any config.
+  - **A suite the prototype doesn't change is refused**, `--suite all` included. That way no
+    result carries DocForge's own numbers under a prototype's name.
+  - **Without the option, nothing is imported or wrapped.** A test checks that such a run matches
+    the committed baseline case by case.
+- **Its results**
+  - **Name and metadata:** `<date>_<config>+<prototype>_<suite>.json`, with `meta.prototype`. It
+    holds the prototype's name, base config and suites, what was wrapped, the issue, and a
+    summary.
+  - **The response cache keeps the base config's name.** Judge calls identical to an earlier run
+    of that config replay, and only the cases the prototype changes call the model.
+  - **The budget plan.** For comply, it takes the judged cases from the prototype's own no-AI
+    result, and counts the cases the prototype changes as uncached.
+- **Kept apart**
+  - **`report`** leaves prototype results out of RESULTS.md's main tables and the README's block.
+    It writes a "Prototype fixes (not in DocForge)" section instead: each prototype result against
+    the newest result of its base config, with `compare`'s table and the cases whose outcome
+    changed.
+  - **The gate** refuses a prototype result.
+  - **`compare`** marks a prototype's column.
+- **The changed-terms prototype** (M6, r9s9/docforge#3)
+  - **What it wraps:** the three places where DocForge decides a fixed clause is unchanged
+    (similarity ≥ 0.9):
+    - `_score_fixed` in `compliance/checker.py`, for the differences and the score
+    - `_build_pair` there, for the side-by-side view
+    - `similarity` in `services/compliance_fix.py`, which `fix_document` uses to decide what to
+      restore
+  - **The rule:** after the similarity check passes, it compares the clause word by word, ignoring
+    case, spacing and punctuation. It reports any word changed, added or removed, except a
+    one-word spelling fix (at least 80% similar, with no digit).
+  - **The difference it adds** names the changes and cuts its excerpts around the first one.
+    DocForge itself keeps only a clause's first 120 characters.
+
 ## 8. CI
 
 `.github/workflows/evals.yml` (added in M5, on `evals`) runs on pull requests into `evals` and on
@@ -986,7 +1031,7 @@ rejected by a run.
 
 | # | Prediction | Where it comes from | Tested in | Status after M1 (no AI) |
 |---|---|---|---|---|
-| H1 | A one-number change in a long clause (liability cap, notice period, Gerichtsstand) is not reported, in any mode | 0.9 similarity threshold; the judge only sees reported differences | M1, M2 | Confirmed for no AI: liability 0/4, notice 0/8, payment terms 0/4, governing law 4/8 (shorter NDA clause only). Confirmed in M2 for both AI modes: detection is the same 62/102. |
+| H1 | A one-number change in a long clause (liability cap, notice period, Gerichtsstand) is not reported, in any mode | 0.9 similarity threshold; the judge only sees reported differences | M1, M2 | Confirmed for no AI: liability 0/4, notice 0/8, payment terms 0/4, governing law 4/8 (shorter NDA clause only). Confirmed in M2 for both AI modes: detection is the same 62/102. M6, with the changed-terms prototype (§7.1; DocForge unchanged): all 24 changed terms found and no new alarms, so 82/102 without AI and with Haiku. |
 | H2 | Changing a heading to all caps is reported as `changed_fixed` (a benign alarm). A one-letter case change is not. | case-sensitive similarity after case-insensitive alignment | M1 | Confirmed: 14/14 alarms |
 | H3 | Removing one data row from a table with several rows is not reported | `_score_table` checks headers and "no data rows" only | M1 | Confirmed: 0/10 reported |
 | H4 | Removing a column is often not reported as `table_shape`. It is either silent (the remaining header is ≥ 0.8 similar) or `missing_table` (the tables aren't paired). | the header-row signature, and pairing by position in "replace" blocks | M1 | Confirmed, silent form: reported 2/10, only in the German fee table |
@@ -1012,11 +1057,14 @@ Confirmed blind spots are the M6 candidates.
    proposal is no, for every type, kept as `rule_dependent: true`.
 5. **DPIA language.** Decided in M4, as proposed: English. A German DPIA can come later.
 6. **M6.** The brief has M6 fix the weakest result in a separate PR, which conflicts with
-   "the app is never changed". Options:
-   - prototype the fix on a throwaway branch and measure it with `compare`, never merging it
-   - write up the proposed fix and the measured gap without changing any code
-
-   To be decided at M6.
+   "the app is never changed". Decided by the owner on 2026-11-29: **a prototype kept on
+   `evals`** (§7.1).
+   - The fix lives in `evals/prototypes/` and is applied in memory in the eval process only. It
+     came in a PR into `evals` (r9s9/docforge#4) that CI checked and the owner merged.
+   - The issue (r9s9/docforge#3) holds the proposed change to DocForge. It stays open, because
+     changing the app is the owner's call.
+   - The options not taken: a throwaway branch closed unmerged, as in the M5 demo, and a write-up
+     with no code and no before/after numbers.
 
 ## 11. Milestones
 
@@ -1030,5 +1078,5 @@ Each milestone starts in plan mode and ends with an entry in `evals/CHANGELOG.md
 | M3 | notes + expected values; generate runner; field outcomes; rubric grader + agreement check | hallucination rate per mode, with 5 example failures written up |
 | M4 | analyze runner; k = 1/2/3/5 | a table or chart shows quality by number of examples |
 | M5 | `evals.yml`, `thresholds.yaml`, `report`, README "How well does it work?" (on `evals`) | a PR into `evals` that breaks a detected case fails CI |
-| M6 | the weakest result from M2–M4, written up; the fix handled as decided (§10.6) | decided at M6 |
+| M6 | the weakest result (changed terms, H1), issue r9s9/docforge#3, and the changed-terms prototype in a PR into `evals` (§7.1, §10.6) | the improvement shows up in `compare` output |
 | M7 | case study and the product documents in brief §8 | everything exists and is linked from the README |

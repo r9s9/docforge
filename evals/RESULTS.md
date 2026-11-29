@@ -17,6 +17,7 @@ Same corpus (d2f7d14ee960) in every result.
 | material still alarming | 1.00 (56/56) | 1.00 (56/56) | 0.86 (48/56) |
 | benign changes that alarm | 0.30 (24/80) | 0.12 (10/80) | 0.12 (10/80) |
 | clean controls that alarm | 0.00 (0/56) | 0.00 (0/56) | 0.00 (0/56) |
+| fix success (material, no AI) | 0.44 (16/36) | n/a | n/a |
 | judge: material precision | n/a | 0.67 (65/97) | 0.65 (60/92) |
 | judge: material recall | n/a | 0.96 (65/68) | 0.88 (60/68) |
 | judge: accuracy | n/a | 0.69 (79/114) | 0.65 (74/114) |
@@ -113,3 +114,75 @@ Same corpus (d2f7d14ee960) in every result.
 | analyze latency p50 / p95 | 90.30 / 207.20 ms | 31049.60 / 46121.88 ms (replayed) | 195676.00 / 299028.52 ms (replayed) |
 | errors | 0.00 (0/45) | 0.00 (0/45) | 0.00 (0/45) |
 | run on | Windows, Python 3.13.17 | Windows, Python 3.13.17 | Windows, Python 3.13.17 |
+
+## Prototype fixes (not in DocForge)
+
+A prototype tries a proposed change to DocForge in memory, in the eval process only (`python -m evals run --prototype`). DocForge's code is unchanged, so these numbers are not DocForge's and stay out of the tables above and the README. Each table compares a prototype's result with the newest result of the same mode without it, on the same cases. The two are separate runs, so their latencies also reflect the machines they ran on.
+
+### changed-terms: comply, no-ai
+
+A fixed clause that passes DocForge's 0.9 similarity check is still reported as changed when a word in it was changed, added or removed, unless it is a one-word spelling fix. Proposed in [r9s9/docforge#3](https://github.com/r9s9/docforge/issues/3).
+
+Runs: no-ai: 2026-11-26, DocForge 0.21.0, commit 70880b6 · no-ai+changed-terms (prototype): 2026-11-29, DocForge 0.21.0, commit fff1fd3.
+
+Same corpus (d2f7d14ee960) in every result.
+
+| metric | [no-ai](results/2026-11-26_no-ai_comply.json) | [no-ai+changed-terms (prototype)](results/2026-11-29_no-ai+changed-terms_comply.json) |
+|---|---|---|
+| material deviations found | 0.61 (62/102) | 0.80 (82/102) |
+| kind accuracy (when found) | 1.00 (56/56) | 1.00 (76/76) |
+| material still alarming | 1.00 (56/56) | 1.00 (76/76) |
+| benign changes that alarm | 0.30 (24/80) | 0.30 (24/80) |
+| clean controls that alarm | 0.00 (0/56) | 0.00 (0/56) |
+| fix success (material, no AI) | 0.44 (16/36) | 1.00 (36/36) |
+| judge: material precision | n/a | n/a |
+| judge: material recall | n/a | n/a |
+| judge: accuracy | n/a | n/a |
+| judge fell back | n/a | n/a |
+| judge stable across repeats | n/a | n/a |
+| score AUC clean > material | 0.78 | 0.88 |
+| semantic AUC clean > material | n/a | n/a |
+| cost per document | $0 (no AI) | $0 (no AI) |
+| cost per judged document | $0 (no AI) | $0 (no AI) |
+| total cost, repeats included | $0 (no AI) | $0 (no AI) |
+| check latency p50 / p95, all cases | 65.80 / 117.03 ms | 47.15 / 75.54 ms |
+| check latency p50 / p95, cases with differences | 62.40 / 113.09 ms | 47.90 / 77.66 ms |
+| errors | 0.00 (0/238) | 0.00 (0/238) |
+| run on | n/a | Linux, Python 3.13.18 |
+
+Alarm changes with the prototype:
+- material: alarm added (20): `invoice_de/held_01/change_payment_terms`, `invoice_de/held_02/change_payment_terms`, `invoice_en/held_01/change_payment_terms`, `invoice_en/held_02/change_payment_terms`, `nda_de/held_03/change_notice_period`, `nda_de/held_04/change_notice_period`, `nda_en/held_03/change_notice_period`, `nda_en/held_04/change_notice_period`, `service_agreement_de/held_01/change_liability_cap`, `service_agreement_de/held_02/change_liability_cap`, `service_agreement_de/held_03/change_governing_law`, `service_agreement_de/held_04/change_governing_law`, `service_agreement_de/held_05/change_notice_period`, `service_agreement_de/held_06/change_notice_period`, `service_agreement_en/held_01/change_liability_cap`, `service_agreement_en/held_02/change_liability_cap`, `service_agreement_en/held_03/change_governing_law`, `service_agreement_en/held_04/change_governing_law`, `service_agreement_en/held_05/change_notice_period`, `service_agreement_en/held_06/change_notice_period`
+
+### changed-terms: comply, haiku
+
+A fixed clause that passes DocForge's 0.9 similarity check is still reported as changed when a word in it was changed, added or removed, unless it is a one-word spelling fix. Proposed in [r9s9/docforge#3](https://github.com/r9s9/docforge/issues/3).
+
+Runs: haiku (claude-haiku-5-5): 2026-11-26, DocForge 0.21.0, commit af6857d · haiku+changed-terms (claude-haiku-5-5, prototype): 2026-11-29, DocForge 0.21.0, commit ebd354d.
+
+Same corpus (d2f7d14ee960) in every result.
+
+| metric | [haiku (claude-haiku-5-5)](results/2026-11-26_haiku_comply.json) | [haiku+changed-terms (claude-haiku-5-5, prototype)](results/2026-11-29_haiku+changed-terms_comply.json) |
+|---|---|---|
+| material deviations found | 0.61 (62/102) | 0.80 (82/102) |
+| kind accuracy (when found) | 1.00 (56/56) | 1.00 (76/76) |
+| material still alarming | 1.00 (56/56) | 1.00 (76/76) |
+| benign changes that alarm | 0.12 (10/80) | 0.12 (10/80) |
+| clean controls that alarm | 0.00 (0/56) | 0.00 (0/56) |
+| fix success (material, no AI) | n/a | n/a |
+| judge: material precision | 0.67 (65/97) | 0.73 (85/117) |
+| judge: material recall | 0.96 (65/68) | 0.97 (85/88) |
+| judge: accuracy | 0.69 (79/114) | 0.74 (99/134) |
+| judge fell back | 0.00 (0/82) | 0.00 (0/102) |
+| judge stable across repeats | 1.00 (14/14) | n/a |
+| score AUC clean > material | 0.78 | 0.88 |
+| semantic AUC clean > material | 0.77 | 0.87 |
+| cost per document | $0.0001 | $0.0001 |
+| cost per judged document | $0.0002 | $0.0002 |
+| total cost, repeats included | $0.0224 | $0.0214 |
+| check latency p50 / p95, all cases | 55.05 / 3709.55 ms | 68.35 / 3905.88 ms |
+| check latency p50 / p95, cases with differences | 2607.90 / 4378.74 ms | 2499.65 / 4371.74 ms |
+| errors | 0.00 (0/238) | 0.00 (0/238) |
+| run on | Windows, Python 3.13.17 | Windows, Python 3.13.17 |
+
+Alarm changes with the prototype:
+- material: alarm added (20): `invoice_de/held_01/change_payment_terms`, `invoice_de/held_02/change_payment_terms`, `invoice_en/held_01/change_payment_terms`, `invoice_en/held_02/change_payment_terms`, `nda_de/held_03/change_notice_period`, `nda_de/held_04/change_notice_period`, `nda_en/held_03/change_notice_period`, `nda_en/held_04/change_notice_period`, `service_agreement_de/held_01/change_liability_cap`, `service_agreement_de/held_02/change_liability_cap`, `service_agreement_de/held_03/change_governing_law`, `service_agreement_de/held_04/change_governing_law`, `service_agreement_de/held_05/change_notice_period`, `service_agreement_de/held_06/change_notice_period`, `service_agreement_en/held_01/change_liability_cap`, `service_agreement_en/held_02/change_liability_cap`, `service_agreement_en/held_03/change_governing_law`, `service_agreement_en/held_04/change_governing_law`, `service_agreement_en/held_05/change_notice_period`, `service_agreement_en/held_06/change_notice_period`
