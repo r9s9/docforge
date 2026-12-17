@@ -19,7 +19,7 @@ import binascii
 from io import BytesIO
 from typing import Any
 
-from docxtpl import DocxTemplate
+from docform import DocxTemplate
 from jinja2 import ChainableUndefined
 from jinja2.sandbox import SandboxedEnvironment
 

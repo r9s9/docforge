@@ -28,7 +28,7 @@ dependencies = [
 
     # DOCX / OOXML
     "python-docx>=1.1",
-    "docxtpl>=0.17",
+    "docform>=1.1.0",
     "lxml>=5.1",
     "Jinja2>=3.1",
 
